@@ -48,6 +48,12 @@ export class Quota extends DurableObject {
       return { wiped, deleted };
     });
   }
+
+  // Bytes currently counted as stored (files that haven't expired yet).
+  usage() {
+    this.sql.exec("DELETE FROM entries WHERE until <= ?", Date.now());
+    return this.sql.exec("SELECT COALESCE(SUM(bytes), 0) AS b FROM entries").one().b;
+  }
 }
 
 // Deletes every object in the bucket. Returns how many were deleted.
@@ -69,7 +75,7 @@ const settings = (env) => ({
 const limits = (env) => ({
   perHourCount: Number(env.UPLOADS_PER_HOUR) || 10,
   perHourBytes: (Number(env.MB_PER_HOUR) || 2048) * 1024 * 1024,
-  totalBytes: (Number(env.TOTAL_STORAGE_MB) || 9216) * 1024 * 1024,
+  totalBytes: (Number(env.TOTAL_STORAGE_MB) || 8192) * 1024 * 1024,
 });
 
 const quota = (env, name) => env.QUOTA.get(env.QUOTA.idFromName(name));
@@ -265,7 +271,10 @@ export default {
       }
       if (request.method !== "GET" && request.method !== "HEAD") return json(405, { error: "Method not allowed" }, cors);
 
-      if (pathname === "/api/config") return json(200, settings(env), cors);
+      if (pathname === "/api/config") {
+        const usedBytes = await quota(env, "global").usage();
+        return json(200, { ...settings(env), totalBytes: limits(env).totalBytes, usedBytes }, cors);
+      }
 
       if (parts.length === 3 && parts[0] === "api" && parts[1] === "files") {
         const obj = await getLive(env, parts[2], ctx, true);

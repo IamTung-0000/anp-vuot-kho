@@ -9,6 +9,8 @@ fetch(`${API}/api/config`).then((r) => r.json()).then((c) => {
   maxBytes = c.maxBytes;
   $("limit").textContent = `Max ${fmtSize(c.maxBytes)}`;
   $("ttl").textContent = fmtDuration(c.ttlMs);
+  if (c.totalBytes) $("cap").textContent = fmtSize(c.totalBytes);
+  if (c.usedBytes != null) $("used").textContent = ` (${fmtSize(c.usedBytes)} in use)`;
 }).catch(() => {});
 
 function setStatus(text, isError = false) {

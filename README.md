@@ -21,7 +21,7 @@ Browser ──► GitHub Pages (upload / download pages)
 ## Upload limits
 - **Largest file:** 2 GB. Files are sent in 50 MB pieces, because Cloudflare accepts at most 100 MB per request.
 - **Per person:** each internet (IP) address can upload at most 10 files or 2 GB per hour.
-- **In total:** 9 GB. If an upload would push storage past 9 GB, **every file in the bucket is deleted** first (all existing links stop working), then the new file is stored. This keeps R2 inside its 10 GB free tier.
+- **In total:** 8 GB, shown on the upload page with how much is in use. If an upload would push storage past 8 GB, **every file in the bucket is deleted** first (all existing links stop working), then the new file is stored. This keeps R2 inside its 10 GB free tier.
 - Counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
 
 ## Settings (`worker/wrangler.toml`)
@@ -32,7 +32,7 @@ Browser ──► GitHub Pages (upload / download pages)
 | `PART_MB` | `50` | Size of each upload piece (5 to 95) |
 | `UPLOADS_PER_HOUR` | `10` | Files one IP address may upload per hour |
 | `MB_PER_HOUR` | `2048` | Megabytes one IP address may upload per hour |
-| `TOTAL_STORAGE_MB` | `9216` | Storage limit; going past it deletes all files |
+| `TOTAL_STORAGE_MB` | `8192` | Storage limit; going past it deletes all files |
 | `ALLOWED_ORIGINS` | GitHub Pages + localhost | Sites allowed to upload |
 
 ## Run locally (needs Node 22+)

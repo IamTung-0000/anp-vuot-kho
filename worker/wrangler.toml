@@ -15,7 +15,7 @@ PART_MB = "50"
 # TOTAL_STORAGE_MB: when an upload would push storage past this, ALL files in the bucket are deleted first.
 UPLOADS_PER_HOUR = "10"
 MB_PER_HOUR = "2048"
-TOTAL_STORAGE_MB = "9216"
+TOTAL_STORAGE_MB = "8192"
 # Sites allowed to call this API (comma-separated). The GitHub Pages site plus local testing.
 # Secret (not in this file): SIGNING_KEY, set with `npx wrangler secret put SIGNING_KEY`.
 ALLOWED_ORIGINS = "https://iamtung-0000.github.io,http://localhost:8000"
