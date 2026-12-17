@@ -1,0 +1,23 @@
+const $ = (id) => document.getElementById(id);
+const id = location.pathname.split("/").filter(Boolean)[1] || "";
+const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${+(b / 1048576).toFixed(1)} MB`;
+
+function showGone() { $("info").hidden = true; $("gone").hidden = false; }
+
+fetch(`/api/files/${encodeURIComponent(id)}`)
+  .then((r) => (r.ok ? r.json() : Promise.reject()))
+  .then((f) => {
+    $("name").textContent = f.name;
+    $("size").textContent = fmtSize(f.size);
+    $("download").href = `/f/${encodeURIComponent(id)}`;
+    $("info").hidden = false;
+    const tick = () => {
+      const left = f.expiresAt - Date.now();
+      if (left <= 0) return showGone();
+      const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000), s = Math.floor((left % 60000) / 1000);
+      $("countdown").textContent = h ? `${h}h ${m}m` : `${m}m ${String(s).padStart(2, "0")}s`;
+      setTimeout(tick, 1000);
+    };
+    tick();
+  })
+  .catch(showGone);

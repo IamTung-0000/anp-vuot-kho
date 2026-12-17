@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Download file · Quick Share</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>Quick Share</h1>
+    <div id="info" hidden>
+      <p class="muted small">Someone shared a file with you:</p>
+      <p class="filename" id="name"></p>
+      <p class="muted small" id="size"></p>
+      <a id="download" class="button">Download</a>
+      <p class="small muted">Link expires in <strong id="countdown"></strong></p>
+    </div>
+    <div id="gone" hidden>
+      <p>This link has expired or doesn't exist.</p>
+      <a href="/" class="button secondary">Share your own file</a>
+    </div>
+  </main>
+  <script src="/download.js"></script>
+</body>
+</html>

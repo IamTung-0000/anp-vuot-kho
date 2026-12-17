@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quick Share</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>Quick Share</h1>
+    <p class="muted">Upload a file and send the link. It stops working after <strong id="ttl">2 hours</strong>.</p>
+
+    <label id="drop" class="drop" for="file">
+      <input id="file" type="file" hidden />
+      <span class="drop-title">Drop a file here or click to choose</span>
+      <span class="muted small" id="limit">Max 100 MB</span>
+    </label>
+
+    <div id="progress" class="progress" hidden><div id="bar"></div></div>
+    <p id="status" class="small" role="status"></p>
+
+    <div id="result" hidden>
+      <p class="small muted">Share this link:</p>
+      <div class="row">
+        <input id="link" readonly />
+        <button id="copy" type="button">Copy</button>
+      </div>
+      <p class="small muted" id="expires"></p>
+      <button id="again" type="button" class="secondary">Upload another file</button>
+    </div>
+  </main>
+  <script src="/upload.js"></script>
+</body>
+</html>
