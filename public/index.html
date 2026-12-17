@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev https://pub-4eec1b281b0e40679be04b8674135740.r2.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <main class="card">
@@ -21,6 +21,8 @@
 
     <p class="small muted notice">
       Only the newest file is kept: each new upload <strong>deletes all older files</strong>.
+      Uploading is <strong>locked</strong> while anyone else is uploading or downloading.
+      Each person can upload 10 times and download 10 times an hour.
     </p>
 
     <div id="progress" class="progress" hidden><div id="bar"></div></div>
@@ -36,8 +38,8 @@
       <button id="again" type="button" class="secondary">Upload another file</button>
     </div>
   </main>
-  <script src="config.js?v=8"></script>
-  <script src="status.js?v=8"></script>
-  <script src="upload.js?v=8"></script>
+  <script src="config.js?v=9"></script>
+  <script src="status.js?v=9"></script>
+  <script src="upload.js?v=9"></script>
 </body>
 </html>

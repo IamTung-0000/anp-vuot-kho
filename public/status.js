@@ -18,6 +18,7 @@
 
   function render(s) {
     window.SITE_STATUS = s;
+    window.onSiteStatus?.(s);
     if (!el) return;
     if (!s.busy) {
       el.className = "busy free";

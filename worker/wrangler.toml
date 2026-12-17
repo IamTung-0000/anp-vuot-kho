@@ -11,9 +11,10 @@ TTL_MINUTES = "480"
 # Largest single file. Files are sent in PART_MB pieces (Cloudflare allows at most 100 MB per request).
 MAX_MB = "8192"
 PART_MB = "50"
-# Upload limits per uploader (by IP address) per hour.
+# Limits per person (by IP address) per hour. Uploads are also locked while anyone else is uploading or downloading.
 # Every new upload deletes all files already in the bucket (only the newest file is kept).
 UPLOADS_PER_HOUR = "10"
+DOWNLOADS_PER_HOUR = "10"
 MB_PER_HOUR = "8192"
 # Sites allowed to call this API (comma-separated). The GitHub Pages site plus local testing.
 # Secret (not in this file): SIGNING_KEY, set with `npx wrangler secret put SIGNING_KEY`.

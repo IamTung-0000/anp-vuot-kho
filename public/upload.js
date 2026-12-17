@@ -40,17 +40,14 @@ async function upload(file) {
   if (file.size === 0) return setStatus("That file is empty.", true);
   if (file.size > maxBytes) return setStatus(`That file is too big (max ${fmtSize(maxBytes)}).`, true);
 
-  // A new upload deletes every stored file, so check nobody else is in the middle of something.
+  // Uploads are locked while anyone else is uploading or downloading (the server enforces it too).
   await window.refreshStatus?.();
-  const s = window.SITE_STATUS || {};
-  if (s.busy) {
-    const who = s.downloading ? "Someone is downloading a file right now" : "Someone else is uploading a file right now";
-    if (!confirm(`${who}. Uploading now deletes their file. Upload anyway?`)) {
-      $("file").value = "";
-      return setStatus("Upload cancelled. Try again when the status says Free.");
-    }
+  if ((window.SITE_STATUS || {}).busy) {
+    $("file").value = "";
+    return setStatus("Uploads are locked while someone else is uploading or downloading. Try again when it says Free.", true);
   }
 
+  uploading = true;
   $("drop").classList.add("disabled");
   $("progress").hidden = false;
   $("bar").style.width = "0";
@@ -94,6 +91,7 @@ async function upload(file) {
 
     const data = await send("POST", `${API}/api/upload/complete`, JSON.stringify({ parts: results }), token);
     clearInterval(ping);
+    uploading = false;
     $("progress").hidden = true;
     setStatus(`Uploaded ${data.name} (${fmtSize(data.size)}).`);
     $("drop").hidden = true;
@@ -103,6 +101,7 @@ async function upload(file) {
     $("expires").textContent = `Expires at ${new Date(data.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
   } catch (err) {
     clearInterval(ping);
+    uploading = false;
     if (token) send("POST", `${API}/api/upload/abort`, "{}", token).catch(() => {});
     $("progress").hidden = true;
     $("drop").classList.remove("disabled");
@@ -110,11 +109,22 @@ async function upload(file) {
   }
 }
 
+// Lock the upload box while someone else is uploading or downloading.
+let uploading = false;
+const DROP_TEXT = "Drop a file here or click to choose";
+window.onSiteStatus = (s) => {
+  if (uploading) return;
+  const locked = !!s.busy;
+  $("drop").classList.toggle("locked", locked);
+  $("file").disabled = locked;
+  $("drop").querySelector(".drop-title").textContent = locked ? "Locked: someone else is using it. Please wait…" : DROP_TEXT;
+};
+
 $("file").addEventListener("change", (e) => upload(e.target.files[0]));
 const drop = $("drop");
 ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => upload(e.dataTransfer.files[0]));
+drop.addEventListener("drop", (e) => { if (!$("file").disabled) upload(e.dataTransfer.files[0]); });
 
 $("copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("link").value); } catch { $("link").select(); document.execCommand("copy"); }
@@ -127,5 +137,6 @@ $("again").addEventListener("click", () => {
   $("drop").hidden = false;
   $("drop").classList.remove("disabled");
   $("file").value = "";
+  window.onSiteStatus(window.SITE_STATUS || {});
   setStatus("");
 });

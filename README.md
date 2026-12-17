@@ -20,7 +20,8 @@ Browser ──► GitHub Pages (upload / download pages)
 
 ## Upload limits
 - **Largest file:** 8 GB. Files are sent in 50 MB pieces, because Cloudflare accepts at most 100 MB per request.
-- **Per person:** each internet (IP) address can upload at most 10 files or 8 GB per hour.
+- **Per person:** each internet (IP) address can upload at most 10 files or 8 GB per hour, and download at most 10 times per hour (downloads through the r2.dev fallback aren't counted).
+- **One at a time:** uploads are locked while anyone else is uploading or downloading. The upload box is disabled on the page, and the Worker refuses the upload (HTTP 423) too.
 - **Storage:** only one file is kept. Starting a new upload deletes every file already in the bucket, so storage stays at most about 8 GB.
 - Per-person counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
 
@@ -53,6 +54,7 @@ Both pages show a banner that says **Free** or **Busy · someone is uploading / 
 | `MAX_MB` | `8192` | Largest file allowed |
 | `PART_MB` | `50` | Size of each upload piece (5 to 95) |
 | `UPLOADS_PER_HOUR` | `10` | Files one IP address may upload per hour |
+| `DOWNLOADS_PER_HOUR` | `10` | Downloads one IP address may make per hour |
 | `MB_PER_HOUR` | `8192` | Megabytes one IP address may upload per hour |
 | `ALLOWED_ORIGINS` | GitHub Pages + localhost | Sites allowed to upload |
 

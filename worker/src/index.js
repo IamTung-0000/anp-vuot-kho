@@ -47,6 +47,7 @@ const settings = (env) => ({
 
 const limits = (env) => ({
   perHourCount: Number(env.UPLOADS_PER_HOUR) || 10,
+  downloadsPerHour: Number(env.DOWNLOADS_PER_HOUR) || 10,
   perHourBytes: (Number(env.MB_PER_HOUR) || 8192) * 1024 * 1024,
 });
 
@@ -85,6 +86,18 @@ export class Status extends DurableObject {
     this.sql.exec("DELETE FROM activity WHERE key = ?", key);
   }
 
+  // Starts an upload only if nobody else is uploading or downloading right now. Checking and
+  // recording happen in one step, so two people can't both get in at the same moment.
+  tryBeginUpload(key, client) {
+    this.sql.exec("DELETE FROM activity WHERE until <= ?", Date.now());
+    const others = this.sql
+      .exec("SELECT COUNT(*) AS n FROM activity WHERE client = '' OR client != ?", client || "-")
+      .one().n;
+    if (others > 0) return false;
+    this.begin(key, "upload", client);
+    return true;
+  }
+
   // What other people are doing right now (the asking visitor's own transfers are left out).
   current(client) {
     this.sql.exec("DELETE FROM activity WHERE until <= ?", Date.now());
@@ -112,6 +125,17 @@ function corsHeaders(request, env) {
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
+}
+
+// A small readable page, for errors people reach by clicking a download link.
+function page(status, message) {
+  const esc = message.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  return new Response(
+    `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AnP vượt khó</title>` +
+      `<body style="font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0">` +
+      `<p style="max-width:28rem;padding:1.5rem;background:#1e293b;border-radius:12px">${esc}<br><br><a style="color:#38bdf8" href="javascript:history.back()">Go back</a></p>`,
+    { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } },
+  );
 }
 
 function json(status, body, cors) {
@@ -203,29 +227,39 @@ async function startUpload(request, env, cors) {
   if (!Number.isSafeInteger(size) || size <= 0) return json(400, { error: "File is empty or its size is unknown" }, cors);
   if (size > maxBytes) return json(413, { error: `File is larger than ${mb(maxBytes)}` }, cors);
 
-  const lim = limits(env);
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const mine = await quota(env, `ip:${ip}`).reserve(size, Date.now() + HOUR, lim.perHourCount, lim.perHourBytes);
-  if (!mine.ok) {
-    return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${mb(lim.perHourBytes)} per hour). Try again later.` }, cors);
-  }
-  // Only the newest file is kept: every new upload deletes all files already in the bucket.
-  const deleted = await wipeBucket(env);
-  if (deleted) console.log(`New upload: deleted ${deleted} old file(s)`);
-
+  // Lock: only one transfer at a time. Refuse while anyone else is uploading or downloading.
   const id = newId();
-  const name = cleanName(body.name);
-  const expiresAt = Date.now() + ttlMs;
-  const partSize = partSizeOf(env);
-  const partCount = Math.ceil(size / partSize);
-  const mp = await env.FILES.createMultipartUpload(id, {
-    // contentDisposition makes the public r2.dev address save the file under its real name.
-    httpMetadata: { contentType: "application/octet-stream", contentDisposition: contentDisposition(name) },
-    customMetadata: { name, expiresAt: String(expiresAt) },
-  });
-  await status(env).begin(`u:${id}`, "upload", cleanClient(body.client));
-  const token = await signToken(env, { id, uploadId: mp.uploadId, name, size, partSize, partCount, expiresAt });
-  return json(201, { token, partSize, partCount }, cors);
+  const client = cleanClient(body.client);
+  if (!(await status(env).tryBeginUpload(`u:${id}`, client))) {
+    return json(423, { error: "Busy: someone else is uploading or downloading right now. Uploads are locked until they finish." }, cors);
+  }
+  try {
+    const lim = limits(env);
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const mine = await quota(env, `ip:${ip}`).reserve(size, Date.now() + HOUR, lim.perHourCount, lim.perHourBytes);
+    if (!mine.ok) {
+      await status(env).end(`u:${id}`);
+      return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${mb(lim.perHourBytes)} per hour). Try again later.` }, cors);
+    }
+    // Only the newest file is kept: every new upload deletes all files already in the bucket.
+    const deleted = await wipeBucket(env);
+    if (deleted) console.log(`New upload: deleted ${deleted} old file(s)`);
+
+    const name = cleanName(body.name);
+    const expiresAt = Date.now() + ttlMs;
+    const partSize = partSizeOf(env);
+    const partCount = Math.ceil(size / partSize);
+    const mp = await env.FILES.createMultipartUpload(id, {
+      // contentDisposition makes the public r2.dev address save the file under its real name.
+      httpMetadata: { contentType: "application/octet-stream", contentDisposition: contentDisposition(name) },
+      customMetadata: { name, expiresAt: String(expiresAt) },
+    });
+    const token = await signToken(env, { id, uploadId: mp.uploadId, name, size, partSize, partCount, expiresAt });
+    return json(201, { token, partSize, partCount }, cors);
+  } catch (err) {
+    await status(env).end(`u:${id}`);
+    throw err;
+  }
 }
 
 async function uploadPart(request, env, cors, n) {
@@ -348,7 +382,13 @@ export default {
 
       if (parts.length === 2 && parts[0] === "f") {
         const obj = await getLive(env, parts[1], ctx, request.method === "HEAD");
-        if (!obj) return json(404, { error: "This link has expired or does not exist" }, cors);
+        if (!obj) return page(404, "This link has expired or does not exist.");
+        if (request.method === "GET") {
+          const lim = limits(env);
+          const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+          const mine = await quota(env, `dl:${ip}`).reserve(0, Date.now() + HOUR, lim.downloadsPerHour, Infinity);
+          if (!mine.ok) return page(429, `Download limit reached (${lim.downloadsPerHour} downloads per hour). Try again later.`);
+        }
         const client = cleanClient(new URL(request.url).searchParams.get("c"));
         const body = request.method === "HEAD" ? null : await streamDownload(env, ctx, obj, client);
         return new Response(body, {
