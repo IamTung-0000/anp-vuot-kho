@@ -30,7 +30,7 @@ function send(method, url, body, token, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
       else reject(Object.assign(new Error(data.error || "Upload failed."), { status: xhr.status }));
     };
-    xhr.onerror = () => reject(new Error("Network error — upload failed."));
+    xhr.onerror = () => reject(new Error(`Upload failed. ${window.UNREACHABLE_MESSAGE}`));
     xhr.send(body);
   });
 }

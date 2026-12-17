@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Download file · AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <main class="card">
@@ -18,13 +18,16 @@
       <a id="download" class="button">Download</a>
       <p class="small muted">Link expires in <strong id="countdown"></strong></p>
     </div>
+    <div id="unreachable" hidden>
+      <p class="error" id="unreachable-text"></p>
+    </div>
     <div id="gone" hidden>
       <p>This link has expired or doesn't exist.</p>
       <a href="./" class="button secondary">Share your own file</a>
     </div>
   </main>
-  <script src="config.js?v=6"></script>
-  <script src="status.js?v=6"></script>
-  <script src="download.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="status.js?v=7"></script>
+  <script src="download.js?v=7"></script>
 </body>
 </html>

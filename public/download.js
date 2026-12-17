@@ -4,9 +4,15 @@ const id = location.hash.slice(1);
 const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : b < 1073741824 ? `${+(b / 1048576).toFixed(1)} MB` : `${+(b / 1073741824).toFixed(1)} GB`;
 
 function showGone() { $("info").hidden = true; $("gone").hidden = false; }
+function showUnreachable() {
+  $("unreachable-text").textContent = window.UNREACHABLE_MESSAGE;
+  $("unreachable").hidden = false;
+  $("busy").hidden = true; // the same message is in the banner; show it once
+}
 
 fetch(`${API}/api/files/${encodeURIComponent(id)}`)
-  .then((r) => (r.ok ? r.json() : Promise.reject()))
+  .catch(() => Promise.reject("unreachable"))
+  .then((r) => (r.ok ? r.json() : Promise.reject(r.status === 404 ? "gone" : "unreachable")))
   .then((f) => {
     $("name").textContent = f.name;
     $("size").textContent = fmtSize(f.size);
@@ -21,4 +27,4 @@ fetch(`${API}/api/files/${encodeURIComponent(id)}`)
     };
     tick();
   })
-  .catch(showGone);
+  .catch((why) => (why === "gone" ? showGone() : showUnreachable()));

@@ -39,7 +39,13 @@
     try {
       const r = await fetch(`${window.QUICK_SHARE_API}/api/status?c=${id}`, { cache: "no-store" });
       if (r.ok) render(await r.json());
-    } catch {}
+      else throw new Error();
+    } catch {
+      if (el) {
+        el.className = "busy off";
+        el.textContent = window.UNREACHABLE_MESSAGE;
+      }
+    }
   }
 
   window.refreshStatus = poll;
