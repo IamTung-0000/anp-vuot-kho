@@ -1,0 +1,17 @@
+name = "quick-share-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "quick-share-files"
+
+[vars]
+TTL_MINUTES = "120"
+MAX_MB = "100"
+# Sites allowed to call this API (comma-separated). The GitHub Pages site plus local testing.
+ALLOWED_ORIGINS = "https://iamtung-0000.github.io,http://localhost:8000"
+
+# Delete expired files every 10 minutes.
+[triggers]
+crons = ["*/10 * * * *"]

@@ -1,10 +1,11 @@
 const $ = (id) => document.getElementById(id);
+const API = window.QUICK_SHARE_API;
 let maxBytes = 100 * 1024 * 1024;
 
 const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${+(b / 1048576).toFixed(1)} MB`;
 const fmtDuration = (ms) => { const m = Math.round(ms / 60000); return m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} minutes`; };
 
-fetch("/api/config").then((r) => r.json()).then((c) => {
+fetch(`${API}/api/config`).then((r) => r.json()).then((c) => {
   maxBytes = c.maxBytes;
   $("limit").textContent = `Max ${fmtSize(c.maxBytes)}`;
   $("ttl").textContent = fmtDuration(c.ttlMs);
@@ -26,7 +27,7 @@ function upload(file) {
   setStatus(`Uploading ${file.name}…`);
 
   const xhr = new XMLHttpRequest();
-  xhr.open("POST", "/api/upload");
+  xhr.open("POST", `${API}/api/upload`);
   xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("bar").style.width = `${(e.loaded / e.total) * 100}%`; };
   xhr.onload = () => {
@@ -40,7 +41,7 @@ function upload(file) {
     setStatus(`Uploaded ${data.name} (${fmtSize(data.size)}).`);
     $("drop").hidden = true;
     $("result").hidden = false;
-    $("link").value = location.origin + data.url;
+    $("link").value = new URL(`download.html#${data.id}`, location.href).href;
     $("expires").textContent = `Expires at ${new Date(data.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
   };
   xhr.onerror = () => {

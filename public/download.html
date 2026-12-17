@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Download file · Quick Share</title>
-  <link rel="stylesheet" href="/style.css" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.workers.dev http://localhost:8787; img-src 'self' data:" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="card">
@@ -18,9 +19,10 @@
     </div>
     <div id="gone" hidden>
       <p>This link has expired or doesn't exist.</p>
-      <a href="/" class="button secondary">Share your own file</a>
+      <a href="./" class="button secondary">Share your own file</a>
     </div>
   </main>
-  <script src="/download.js"></script>
+  <script src="config.js"></script>
+  <script src="download.js"></script>
 </body>
 </html>

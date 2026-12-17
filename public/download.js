@@ -1,15 +1,16 @@
 const $ = (id) => document.getElementById(id);
-const id = location.pathname.split("/").filter(Boolean)[1] || "";
+const API = window.QUICK_SHARE_API;
+const id = location.hash.slice(1);
 const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${+(b / 1048576).toFixed(1)} MB`;
 
 function showGone() { $("info").hidden = true; $("gone").hidden = false; }
 
-fetch(`/api/files/${encodeURIComponent(id)}`)
+fetch(`${API}/api/files/${encodeURIComponent(id)}`)
   .then((r) => (r.ok ? r.json() : Promise.reject()))
   .then((f) => {
     $("name").textContent = f.name;
     $("size").textContent = fmtSize(f.size);
-    $("download").href = `/f/${encodeURIComponent(id)}`;
+    $("download").href = `${API}/f/${encodeURIComponent(id)}`;
     $("info").hidden = false;
     const tick = () => {
       const left = f.expiresAt - Date.now();

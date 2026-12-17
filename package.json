@@ -1,9 +1,0 @@
-{
-  "name": "quick-share",
-  "version": "1.0.0",
-  "description": "Upload a file, share a link that expires after 2 hours.",
-  "main": "server.js",
-  "private": true,
-  "engines": { "node": ">=18" },
-  "scripts": { "start": "node server.js" }
-}
