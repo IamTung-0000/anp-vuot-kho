@@ -1,6 +1,6 @@
-# Quick Share
+# AnP vượt khó
 
-Upload a file, get a link, send it to someone. The link (and the file) is deleted after **2 hours**.
+Upload a file, get a link, send it to someone. The link (and the file) is deleted after **8 hours**. Only the newest file is kept: every new upload deletes all older files.
 
 - **Pages** (`public/`) are hosted on **GitHub Pages**.
 - **Files** are stored in **Cloudflare R2**.
@@ -19,20 +19,19 @@ Browser ──► GitHub Pages (upload / download pages)
 - As a backstop, an R2 lifecycle rule deletes anything older than 1 day.
 
 ## Upload limits
-- **Largest file:** 2 GB. Files are sent in 50 MB pieces, because Cloudflare accepts at most 100 MB per request.
-- **Per person:** each internet (IP) address can upload at most 10 files or 2 GB per hour.
-- **In total:** 8 GB, shown on the upload page with how much is in use. If an upload would push storage past 8 GB, **every file in the bucket is deleted** first (all existing links stop working), then the new file is stored. This keeps R2 inside its 10 GB free tier.
-- Counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
+- **Largest file:** 8 GB. Files are sent in 50 MB pieces, because Cloudflare accepts at most 100 MB per request.
+- **Per person:** each internet (IP) address can upload at most 10 files or 8 GB per hour.
+- **Storage:** only one file is kept. Starting a new upload deletes every file already in the bucket, so storage stays at most about 8 GB.
+- Per-person counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
 
 ## Settings (`worker/wrangler.toml`)
 | Variable | Default | Meaning |
 |---|---|---|
-| `TTL_MINUTES` | `120` | How long a link works |
-| `MAX_MB` | `2048` | Largest file allowed |
+| `TTL_MINUTES` | `480` | How long a link works |
+| `MAX_MB` | `8192` | Largest file allowed |
 | `PART_MB` | `50` | Size of each upload piece (5 to 95) |
 | `UPLOADS_PER_HOUR` | `10` | Files one IP address may upload per hour |
-| `MB_PER_HOUR` | `2048` | Megabytes one IP address may upload per hour |
-| `TOTAL_STORAGE_MB` | `8192` | Storage limit; going past it deletes all files |
+| `MB_PER_HOUR` | `8192` | Megabytes one IP address may upload per hour |
 | `ALLOWED_ORIGINS` | GitHub Pages + localhost | Sites allowed to upload |
 
 ## Run locally (needs Node 22+)

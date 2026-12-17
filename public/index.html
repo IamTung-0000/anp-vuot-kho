@@ -3,24 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quick Share</title>
+  <title>AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <main class="card">
-    <h1>Quick Share</h1>
-    <p class="muted">Upload a file and send the link. It stops working after <strong id="ttl">2 hours</strong>.</p>
+    <h1>AnP vượt khó</h1>
+    <p class="muted">Upload a file and send the link. It stops working after <strong id="ttl">8 hours</strong>.</p>
 
     <label id="drop" class="drop" for="file">
       <input id="file" type="file" hidden />
       <span class="drop-title">Drop a file here or click to choose</span>
-      <span class="muted small" id="limit">Max 2 GB</span>
+      <span class="muted small" id="limit">Max 8 GB</span>
     </label>
 
     <p class="small muted notice">
-      Shared storage: <strong id="cap">8 GB</strong><span id="used"></span>.
-      When it's full, the next upload <strong>deletes all old files</strong> to make room.
+      Only the newest file is kept: each new upload <strong>deletes all older files</strong>.
     </p>
 
     <div id="progress" class="progress" hidden><div id="bar"></div></div>
@@ -36,7 +35,7 @@
       <button id="again" type="button" class="secondary">Upload another file</button>
     </div>
   </main>
-  <script src="config.js?v=4"></script>
-  <script src="upload.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="upload.js?v=5"></script>
 </body>
 </html>

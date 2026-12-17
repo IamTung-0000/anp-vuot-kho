@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const API = window.QUICK_SHARE_API;
-let maxBytes = 2 * 1024 * 1024 * 1024;
+let maxBytes = 8 * 1024 * 1024 * 1024;
 
 const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : b < 1073741824 ? `${+(b / 1048576).toFixed(1)} MB` : `${+(b / 1073741824).toFixed(1)} GB`;
 const fmtDuration = (ms) => { const m = Math.round(ms / 60000); return m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} minutes`; };
@@ -9,8 +9,6 @@ fetch(`${API}/api/config`).then((r) => r.json()).then((c) => {
   maxBytes = c.maxBytes;
   $("limit").textContent = `Max ${fmtSize(c.maxBytes)}`;
   $("ttl").textContent = fmtDuration(c.ttlMs);
-  if (c.totalBytes) $("cap").textContent = fmtSize(c.totalBytes);
-  if (c.usedBytes != null) $("used").textContent = ` (${fmtSize(c.usedBytes)} in use)`;
 }).catch(() => {});
 
 function setStatus(text, isError = false) {

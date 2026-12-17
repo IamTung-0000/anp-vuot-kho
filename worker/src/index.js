@@ -9,9 +9,8 @@ import { DurableObject } from "cloudflare:workers";
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const HOUR = 60 * 60 * 1000;
 
-// Keeps upload counts in its own small SQLite database. One instance per uploader IP
-// ("ip:<address>": uploads in the last hour) and one shared instance ("global": bytes
-// currently stored, wiped when over the limit), so limits hold even with many uploads at once.
+// Keeps each uploader's (IP address's) uploads from the last hour in its own small SQLite
+// database, so the per-person limit holds even with many uploads at once.
 export class Quota extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -28,32 +27,6 @@ export class Quota extends DurableObject {
     this.sql.exec("INSERT INTO entries (until, bytes) VALUES (?, ?)", until, bytes);
     return { ok: true, count: row.n + 1, bytes: row.b + bytes };
   }
-
-  // Used by the "global" instance. Records an upload of `bytes`; if that would push the
-  // bucket past `maxBytes`, first deletes EVERY file in the bucket and starts counting
-  // from zero. Other uploads wait while the wipe runs. Returns { wiped, deleted }.
-  async reserveOrWipe(bytes, until, maxBytes) {
-    return this.ctx.blockConcurrencyWhile(async () => {
-      this.sql.exec("DELETE FROM entries WHERE until <= ?", Date.now());
-      const used = this.sql.exec("SELECT COALESCE(SUM(bytes), 0) AS b FROM entries").one().b;
-      let wiped = false;
-      let deleted = 0;
-      if (used + bytes > maxBytes) {
-        deleted = await wipeBucket(this.env);
-        this.sql.exec("DELETE FROM entries");
-        wiped = true;
-        console.log(`Storage limit reached (${used} bytes in use): deleted all ${deleted} files`);
-      }
-      this.sql.exec("INSERT INTO entries (until, bytes) VALUES (?, ?)", until, bytes);
-      return { wiped, deleted };
-    });
-  }
-
-  // Bytes currently counted as stored (files that haven't expired yet).
-  usage() {
-    this.sql.exec("DELETE FROM entries WHERE until <= ?", Date.now());
-    return this.sql.exec("SELECT COALESCE(SUM(bytes), 0) AS b FROM entries").one().b;
-  }
 }
 
 // Deletes every object in the bucket. Returns how many were deleted.
@@ -68,14 +41,13 @@ async function wipeBucket(env) {
 }
 
 const settings = (env) => ({
-  ttlMs: (Number(env.TTL_MINUTES) || 120) * 60 * 1000,
-  maxBytes: (Number(env.MAX_MB) || 2048) * 1024 * 1024,
+  ttlMs: (Number(env.TTL_MINUTES) || 480) * 60 * 1000,
+  maxBytes: (Number(env.MAX_MB) || 8192) * 1024 * 1024,
 });
 
 const limits = (env) => ({
   perHourCount: Number(env.UPLOADS_PER_HOUR) || 10,
-  perHourBytes: (Number(env.MB_PER_HOUR) || 2048) * 1024 * 1024,
-  totalBytes: (Number(env.TOTAL_STORAGE_MB) || 8192) * 1024 * 1024,
+  perHourBytes: (Number(env.MB_PER_HOUR) || 8192) * 1024 * 1024,
 });
 
 const quota = (env, name) => env.QUOTA.get(env.QUOTA.idFromName(name));
@@ -188,8 +160,9 @@ async function startUpload(request, env, cors) {
   if (!mine.ok) {
     return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${mb(lim.perHourBytes)} per hour). Try again later.` }, cors);
   }
-  // Past the total storage limit, every stored file is deleted to make room.
-  await quota(env, "global").reserveOrWipe(size, Date.now() + ttlMs, lim.totalBytes);
+  // Only the newest file is kept: every new upload deletes all files already in the bucket.
+  const deleted = await wipeBucket(env);
+  if (deleted) console.log(`New upload: deleted ${deleted} old file(s)`);
 
   const id = newId();
   const name = cleanName(body.name);
@@ -261,7 +234,7 @@ export default {
 
     try {
       if (parts[0] === "api" && parts[1] === "upload") {
-        if (!cors["Access-Control-Allow-Origin"]) return json(403, { error: "Uploads are only allowed from the Quick Share site" }, cors);
+        if (!cors["Access-Control-Allow-Origin"]) return json(403, { error: "Uploads are only allowed from the AnP vượt khó site" }, cors);
         const step = parts.slice(2).join("/");
         if (request.method === "POST" && step === "start") return await startUpload(request, env, cors);
         if (request.method === "PUT" && parts[2] === "part" && parts.length === 4) return await uploadPart(request, env, cors, parts[3]);
@@ -271,10 +244,7 @@ export default {
       }
       if (request.method !== "GET" && request.method !== "HEAD") return json(405, { error: "Method not allowed" }, cors);
 
-      if (pathname === "/api/config") {
-        const usedBytes = await quota(env, "global").usage();
-        return json(200, { ...settings(env), totalBytes: limits(env).totalBytes, usedBytes }, cors);
-      }
+      if (pathname === "/api/config") return json(200, settings(env), cors);
 
       if (parts.length === 3 && parts[0] === "api" && parts[1] === "files") {
         const obj = await getLive(env, parts[2], ctx, true);

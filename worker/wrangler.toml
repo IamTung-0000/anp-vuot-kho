@@ -7,15 +7,14 @@ binding = "FILES"
 bucket_name = "quick-share-files"
 
 [vars]
-TTL_MINUTES = "120"
+TTL_MINUTES = "480"
 # Largest single file. Files are sent in PART_MB pieces (Cloudflare allows at most 100 MB per request).
-MAX_MB = "2048"
+MAX_MB = "8192"
 PART_MB = "50"
 # Upload limits per uploader (by IP address) per hour.
-# TOTAL_STORAGE_MB: when an upload would push storage past this, ALL files in the bucket are deleted first.
+# Every new upload deletes all files already in the bucket (only the newest file is kept).
 UPLOADS_PER_HOUR = "10"
-MB_PER_HOUR = "2048"
-TOTAL_STORAGE_MB = "8192"
+MB_PER_HOUR = "8192"
 # Sites allowed to call this API (comma-separated). The GitHub Pages site plus local testing.
 # Secret (not in this file): SIGNING_KEY, set with `npx wrangler secret put SIGNING_KEY`.
 ALLOWED_ORIGINS = "https://iamtung-0000.github.io,http://localhost:8000"
