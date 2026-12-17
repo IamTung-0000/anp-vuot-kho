@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <main class="card">
     <h1>AnP vượt khó</h1>
+    <div id="busy" class="busy" role="status" aria-live="polite">Checking whether anyone is using it…</div>
     <p class="muted">Upload a file and send the link. It stops working after <strong id="ttl">8 hours</strong>.</p>
 
     <label id="drop" class="drop" for="file">
@@ -35,7 +36,8 @@
       <button id="again" type="button" class="secondary">Upload another file</button>
     </div>
   </main>
-  <script src="config.js?v=5"></script>
-  <script src="upload.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="status.js?v=6"></script>
+  <script src="upload.js?v=6"></script>
 </body>
 </html>

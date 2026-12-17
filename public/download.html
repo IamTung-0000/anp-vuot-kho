@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Download file · AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <main class="card">
     <h1>AnP vượt khó</h1>
+    <div id="busy" class="busy" role="status" aria-live="polite">Checking whether anyone is using it…</div>
     <div id="info" hidden>
       <p class="muted small">Someone shared a file with you:</p>
       <p class="filename" id="name"></p>
@@ -22,7 +23,8 @@
       <a href="./" class="button secondary">Share your own file</a>
     </div>
   </main>
-  <script src="config.js?v=5"></script>
-  <script src="download.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="status.js?v=6"></script>
+  <script src="download.js?v=6"></script>
 </body>
 </html>

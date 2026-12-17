@@ -10,7 +10,7 @@ fetch(`${API}/api/files/${encodeURIComponent(id)}`)
   .then((f) => {
     $("name").textContent = f.name;
     $("size").textContent = fmtSize(f.size);
-    $("download").href = `${API}/f/${encodeURIComponent(id)}`;
+    $("download").href = `${API}/f/${encodeURIComponent(id)}?c=${window.CLIENT_ID}`;
     $("info").hidden = false;
     const tick = () => {
       const left = f.expiresAt - Date.now();

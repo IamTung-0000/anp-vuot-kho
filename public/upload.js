@@ -40,15 +40,28 @@ async function upload(file) {
   if (file.size === 0) return setStatus("That file is empty.", true);
   if (file.size > maxBytes) return setStatus(`That file is too big (max ${fmtSize(maxBytes)}).`, true);
 
+  // A new upload deletes every stored file, so check nobody else is in the middle of something.
+  await window.refreshStatus?.();
+  const s = window.SITE_STATUS || {};
+  if (s.busy) {
+    const who = s.downloading ? "Someone is downloading a file right now" : "Someone else is uploading a file right now";
+    if (!confirm(`${who}. Uploading now deletes their file. Upload anyway?`)) {
+      $("file").value = "";
+      return setStatus("Upload cancelled. Try again when the status says Free.");
+    }
+  }
+
   $("drop").classList.add("disabled");
   $("progress").hidden = false;
   $("bar").style.width = "0";
   setStatus(`Uploading ${file.name}…`);
 
-  let token;
+  let token, ping;
   try {
-    const start = await send("POST", `${API}/api/upload/start`, JSON.stringify({ name: file.name, size: file.size }));
+    const start = await send("POST", `${API}/api/upload/start`, JSON.stringify({ name: file.name, size: file.size, client: window.CLIENT_ID }));
     token = start.token;
+    // Tell the server every 20 s that this upload is still running (keeps the Busy status on).
+    ping = setInterval(() => send("POST", `${API}/api/upload/ping`, "{}", token).catch(() => {}), 20000);
 
     // Upload up to 3 pieces at a time; retry each piece up to 3 times.
     const loaded = new Array(start.partCount).fill(0);
@@ -80,6 +93,7 @@ async function upload(file) {
     await Promise.all(Array.from({ length: Math.min(3, start.partCount) }, worker));
 
     const data = await send("POST", `${API}/api/upload/complete`, JSON.stringify({ parts: results }), token);
+    clearInterval(ping);
     $("progress").hidden = true;
     setStatus(`Uploaded ${data.name} (${fmtSize(data.size)}).`);
     $("drop").hidden = true;
@@ -87,6 +101,7 @@ async function upload(file) {
     $("link").value = new URL(`download.html#${data.id}`, location.href).href;
     $("expires").textContent = `Expires at ${new Date(data.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
   } catch (err) {
+    clearInterval(ping);
     if (token) send("POST", `${API}/api/upload/abort`, "{}", token).catch(() => {});
     $("progress").hidden = true;
     $("drop").classList.remove("disabled");

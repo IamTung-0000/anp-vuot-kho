@@ -52,6 +52,55 @@ const limits = (env) => ({
 
 const quota = (env, name) => env.QUOTA.get(env.QUOTA.idFromName(name));
 
+// ---------- live "busy" status ----------
+// One shared Durable Object keeps the uploads and downloads happening right now. Each entry
+// has a short lease that is renewed while the transfer runs, so a closed tab or dropped
+// connection stops counting within about a minute.
+const LEASE_MS = 60 * 1000;
+const CLIENT_RE = /^[A-Za-z0-9_-]{8,40}$/;
+const cleanClient = (c) => (CLIENT_RE.test(c || "") ? c : "");
+const status = (env) => env.STATUS.get(env.STATUS.idFromName("status"));
+
+export class Status extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS activity (
+      key TEXT PRIMARY KEY, kind TEXT NOT NULL, client TEXT NOT NULL, started INTEGER NOT NULL, until INTEGER NOT NULL)`);
+  }
+
+  begin(key, kind, client) {
+    const now = Date.now();
+    this.sql.exec(
+      "INSERT INTO activity VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET until = excluded.until",
+      key, kind, client, now, now + LEASE_MS,
+    );
+  }
+
+  touch(key) {
+    this.sql.exec("UPDATE activity SET until = ? WHERE key = ?", Date.now() + LEASE_MS, key);
+  }
+
+  end(key) {
+    this.sql.exec("DELETE FROM activity WHERE key = ?", key);
+  }
+
+  // What other people are doing right now (the asking visitor's own transfers are left out).
+  current(client) {
+    this.sql.exec("DELETE FROM activity WHERE until <= ?", Date.now());
+    const rows = this.sql
+      .exec("SELECT kind, COUNT(*) AS n, MIN(started) AS since FROM activity WHERE client = '' OR client != ? GROUP BY kind", client || "-")
+      .toArray();
+    const out = { uploading: 0, downloading: 0, since: null };
+    for (const row of rows) {
+      out[row.kind === "upload" ? "uploading" : "downloading"] = row.n;
+      out.since = out.since === null ? row.since : Math.min(out.since, row.since);
+    }
+    out.busy = out.uploading + out.downloading > 0;
+    return out;
+  }
+}
+
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim());
@@ -173,6 +222,7 @@ async function startUpload(request, env, cors) {
     httpMetadata: { contentType: "application/octet-stream" },
     customMetadata: { name, expiresAt: String(expiresAt) },
   });
+  await status(env).begin(`u:${id}`, "upload", cleanClient(body.client));
   const token = await signToken(env, { id, uploadId: mp.uploadId, name, size, partSize, partCount, expiresAt });
   return json(201, { token, partSize, partCount }, cors);
 }
@@ -185,7 +235,9 @@ async function uploadPart(request, env, cors, n) {
   const expected = partNumber < t.partCount ? t.partSize : t.size - t.partSize * (t.partCount - 1);
   if (Number(request.headers.get("Content-Length")) !== expected) return json(400, { error: "Part has the wrong size" }, cors);
 
+  await status(env).touch(`u:${t.id}`);
   const part = await env.FILES.resumeMultipartUpload(t.id, t.uploadId).uploadPart(partNumber, request.body);
+  await status(env).touch(`u:${t.id}`);
   return json(200, { partNumber: part.partNumber, etag: part.etag }, cors);
 }
 
@@ -200,6 +252,7 @@ async function completeUpload(request, env, cors) {
   if (parts.length !== t.partCount) return json(400, { error: "Some parts are missing" }, cors);
 
   const obj = await env.FILES.resumeMultipartUpload(t.id, t.uploadId).complete(parts);
+  await status(env).end(`u:${t.id}`);
   if (obj.size !== t.size) {
     await env.FILES.delete(t.id);
     return json(400, { error: "Uploaded file has the wrong size" }, cors);
@@ -209,8 +262,43 @@ async function completeUpload(request, env, cors) {
 
 async function abortUpload(request, env, cors) {
   const t = await readToken(env, request.headers.get("X-Upload-Token"));
-  if (t) await env.FILES.resumeMultipartUpload(t.id, t.uploadId).abort().catch(() => {});
+  if (t) {
+    await env.FILES.resumeMultipartUpload(t.id, t.uploadId).abort().catch(() => {});
+    await status(env).end(`u:${t.id}`);
+  }
   return json(200, { ok: true }, cors);
+}
+
+// Keeps an upload marked as busy while the browser is still sending (pieces can take a while).
+async function pingUpload(request, env, cors) {
+  const t = await readToken(env, request.headers.get("X-Upload-Token"));
+  if (!t) return json(403, { error: "Upload session is invalid or has expired" }, cors);
+  await status(env).touch(`u:${t.id}`);
+  return json(200, { ok: true }, cors);
+}
+
+// Streams the file and keeps a "downloading" entry alive until the transfer ends.
+async function streamDownload(env, ctx, obj, client) {
+  const key = `d:${newId()}`;
+  const st = status(env);
+  await st.begin(key, "download", client);
+  let last = Date.now();
+  const pass = new TransformStream({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+      if (Date.now() - last > 20000) {
+        last = Date.now();
+        ctx.waitUntil(st.touch(key));
+      }
+    },
+  });
+  ctx.waitUntil(
+    obj.body
+      .pipeTo(pass.writable)
+      .catch(() => {})
+      .finally(() => st.end(key)),
+  );
+  return pass.readable;
 }
 
 async function cleanupExpired(env) {
@@ -240,11 +328,16 @@ export default {
         if (request.method === "PUT" && parts[2] === "part" && parts.length === 4) return await uploadPart(request, env, cors, parts[3]);
         if (request.method === "POST" && step === "complete") return await completeUpload(request, env, cors);
         if (request.method === "POST" && step === "abort") return await abortUpload(request, env, cors);
+        if (request.method === "POST" && step === "ping") return await pingUpload(request, env, cors);
         return json(404, { error: "Not found" }, cors);
       }
       if (request.method !== "GET" && request.method !== "HEAD") return json(405, { error: "Method not allowed" }, cors);
 
       if (pathname === "/api/config") return json(200, settings(env), cors);
+      if (pathname === "/api/status") {
+        const client = cleanClient(new URL(request.url).searchParams.get("c"));
+        return json(200, await status(env).current(client), cors);
+      }
 
       if (parts.length === 3 && parts[0] === "api" && parts[1] === "files") {
         const obj = await getLive(env, parts[2], ctx, true);
@@ -255,7 +348,9 @@ export default {
       if (parts.length === 2 && parts[0] === "f") {
         const obj = await getLive(env, parts[1], ctx, request.method === "HEAD");
         if (!obj) return json(404, { error: "This link has expired or does not exist" }, cors);
-        return new Response(request.method === "HEAD" ? null : obj.body, {
+        const client = cleanClient(new URL(request.url).searchParams.get("c"));
+        const body = request.method === "HEAD" ? null : await streamDownload(env, ctx, obj, client);
+        return new Response(body, {
           headers: {
             "Content-Type": "application/octet-stream",
             "Content-Length": String(obj.size),

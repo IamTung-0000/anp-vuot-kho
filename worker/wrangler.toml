@@ -23,9 +23,17 @@ ALLOWED_ORIGINS = "https://iamtung-0000.github.io,http://localhost:8000"
 name = "QUOTA"
 class_name = "Quota"
 
+[[durable_objects.bindings]]
+name = "STATUS"
+class_name = "Status"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Quota"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Status"]
 
 # Delete expired files every 10 minutes.
 [triggers]
