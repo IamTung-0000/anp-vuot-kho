@@ -9,8 +9,20 @@ bucket_name = "quick-share-files"
 [vars]
 TTL_MINUTES = "120"
 MAX_MB = "100"
+# Upload limits: per uploader (by IP address) per hour, and total storage in use.
+UPLOADS_PER_HOUR = "10"
+MB_PER_HOUR = "300"
+TOTAL_STORAGE_MB = "8192"
 # Sites allowed to call this API (comma-separated). The GitHub Pages site plus local testing.
 ALLOWED_ORIGINS = "https://iamtung-0000.github.io,http://localhost:8000"
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]
 
 # Delete expired files every 10 minutes.
 [triggers]

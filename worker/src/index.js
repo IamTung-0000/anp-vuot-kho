@@ -4,12 +4,44 @@
 //   POST /api/upload      -> raw file body, name in X-Filename (URL-encoded) -> { id, name, size, expiresAt }
 //   GET  /api/files/:id   -> { name, size, expiresAt }
 //   GET  /f/:id           -> the file, as a download
+import { DurableObject } from "cloudflare:workers";
+
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const HOUR = 60 * 60 * 1000;
+
+// Keeps upload counts in its own small SQLite database. One instance per uploader IP
+// ("ip:<address>": uploads in the last hour) and one shared instance ("global": bytes
+// currently stored), so limits hold even with many uploads at once.
+export class Quota extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS entries (until INTEGER NOT NULL, bytes INTEGER NOT NULL)");
+  }
+
+  // Records an upload of `bytes` that counts until `until`, unless it would go over
+  // `maxCount` entries or `maxBytes` in total. Returns { ok, count, bytes }.
+  reserve(bytes, until, maxCount, maxBytes) {
+    this.sql.exec("DELETE FROM entries WHERE until <= ?", Date.now());
+    const row = this.sql.exec("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM entries").one();
+    if (row.n + 1 > maxCount || row.b + bytes > maxBytes) return { ok: false, count: row.n, bytes: row.b };
+    this.sql.exec("INSERT INTO entries (until, bytes) VALUES (?, ?)", until, bytes);
+    return { ok: true, count: row.n + 1, bytes: row.b + bytes };
+  }
+}
 
 const settings = (env) => ({
   ttlMs: (Number(env.TTL_MINUTES) || 120) * 60 * 1000,
   maxBytes: (Number(env.MAX_MB) || 100) * 1024 * 1024,
 });
+
+const limits = (env) => ({
+  perHourCount: Number(env.UPLOADS_PER_HOUR) || 10,
+  perHourBytes: (Number(env.MB_PER_HOUR) || 300) * 1024 * 1024,
+  totalBytes: (Number(env.TOTAL_STORAGE_MB) || 8192) * 1024 * 1024,
+});
+
+const quota = (env, name) => env.QUOTA.get(env.QUOTA.idFromName(name));
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
@@ -67,6 +99,15 @@ async function handleUpload(request, env, cors) {
   const size = Number(request.headers.get("Content-Length"));
   if (!size) return json(411, { error: "File is empty or its size is unknown" }, cors);
   if (size > maxBytes) return json(413, { error: `File is larger than ${maxBytes / 1048576} MB` }, cors);
+
+  const lim = limits(env);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const mine = await quota(env, `ip:${ip}`).reserve(size, Date.now() + HOUR, lim.perHourCount, lim.perHourBytes);
+  if (!mine.ok) {
+    return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${lim.perHourBytes / 1048576} MB per hour). Try again later.` }, cors);
+  }
+  const all = await quota(env, "global").reserve(size, Date.now() + ttlMs, Infinity, lim.totalBytes);
+  if (!all.ok) return json(507, { error: "Quick Share is full right now. Try again in a little while." }, cors);
 
   const id = newId();
   const name = cleanName(request.headers.get("X-Filename"));
