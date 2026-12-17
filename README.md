@@ -67,3 +67,5 @@ Site address: `https://iamtung-0000.github.io/anp-vuot-kho/`.
 - `GET /api/files/:id`: file name, size and expiry.
 - `GET /f/:id`: downloads the file.
 - Share link: `download.html#<id>`.
+
+When you change a file in `public/`, bump the `?v=` number on its `<link>`/`<script>` tags so browsers fetch the new copy.
