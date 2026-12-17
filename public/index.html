@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev https://pub-4eec1b281b0e40679be04b8674135740.r2.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <main class="card">
@@ -19,11 +19,11 @@
       <span class="muted small" id="limit">Tối đa 8 GB</span>
     </label>
 
-    <p class="small muted notice">
-      Chỉ giữ tệp mới nhất: mỗi lần tải lên sẽ <strong>xóa toàn bộ tệp cũ</strong>.
-      Việc tải lên bị <strong>khóa</strong> khi có người khác đang tải lên hoặc tải xuống.
-      Mỗi người được tải lên 10 lần và tải xuống 10 lần mỗi giờ.
-    </p>
+    <ul class="small muted notice">
+      <li>Mỗi lần tải lên file mới sẽ xóa toàn bộ file cũ trong server, khi cần up nhiều file nén các tệp lại thành 1 file .ZIP hoặc .RAR, thông báo cho team / PIC khi đã hoàn thành việc truyền dữ liệu.</li>
+      <li>Việc tải lên sẽ bị khóa tạm thời khi có người khác đang tải lên hoặc tải xuống để đảm bảo traffic server.</li>
+      <li>Mỗi người chỉ được tải lên 10 lần và tải xuống 10 lần mỗi giờ để đảm bảo server không bị spam.</li>
+    </ul>
 
     <div id="progress" class="progress" hidden><div id="bar"></div></div>
     <p id="status" class="small" role="status"></p>
@@ -38,8 +38,8 @@
       <button id="again" type="button" class="secondary">Tải lên tệp khác</button>
     </div>
   </main>
-  <script src="config.js?v=10"></script>
-  <script src="status.js?v=10"></script>
-  <script src="upload.js?v=10"></script>
+  <script src="config.js?v=11"></script>
+  <script src="status.js?v=11"></script>
+  <script src="upload.js?v=11"></script>
 </body>
 </html>

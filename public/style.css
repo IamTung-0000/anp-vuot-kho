@@ -21,7 +21,8 @@ button, .button { display:inline-block; padding:.6rem 1.1rem; border:0; border-r
   font:inherit; font-weight:600; text-decoration:none; cursor:pointer; }
 .secondary { background:transparent; color:var(--accent); border:1px solid var(--line); margin-top:.5rem; }
 .filename { font-size:1.2rem; font-weight:600; word-break:break-all; margin:.25rem 0; }
-.notice { margin: 0 0 1rem; padding: .6rem .8rem; border-left: 3px solid var(--line); background: rgba(148,163,184,.06); border-radius: 6px; }
+.notice { margin: 0 0 1rem; padding: .6rem .8rem .6rem 1.8rem; border-left: 3px solid var(--line); background: rgba(148,163,184,.06); border-radius: 6px; }
+.notice li + li { margin-top: .4rem; }
 .busy { margin: .75rem 0 1rem; padding: .55rem .8rem; border-radius: 8px; font-size: .9rem; color: var(--muted); background: rgba(148,163,184,.08); }
 .busy.free { color: #86efac; background: rgba(34,197,94,.10); }
 .busy.on { color: #fcd34d; background: rgba(245,158,11,.12); }
