@@ -20,7 +20,7 @@ Browser ──► GitHub Pages (upload / download pages)
 
 ## Upload limits
 - **Per person:** each internet (IP) address can upload at most 10 files or 300 MB per hour.
-- **In total:** at most 8 GB stored at once, which keeps R2 inside its 10 GB free tier.
+- **In total:** 9 GB. If an upload would push storage past 9 GB, **every file in the bucket is deleted** first (all existing links stop working), then the new file is stored. This keeps R2 inside its 10 GB free tier.
 - Counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
 
 ## Settings (`worker/wrangler.toml`)
@@ -30,7 +30,7 @@ Browser ──► GitHub Pages (upload / download pages)
 | `MAX_MB` | `100` | Largest file allowed (Workers free plan caps uploads at 100 MB) |
 | `UPLOADS_PER_HOUR` | `10` | Files one IP address may upload per hour |
 | `MB_PER_HOUR` | `300` | Megabytes one IP address may upload per hour |
-| `TOTAL_STORAGE_MB` | `8192` | Most storage in use at once |
+| `TOTAL_STORAGE_MB` | `9216` | Storage limit; going past it deletes all files |
 | `ALLOWED_ORIGINS` | GitHub Pages + localhost | Sites allowed to upload |
 
 ## Run locally (needs Node 22+)

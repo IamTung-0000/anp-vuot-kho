@@ -11,7 +11,7 @@ const HOUR = 60 * 60 * 1000;
 
 // Keeps upload counts in its own small SQLite database. One instance per uploader IP
 // ("ip:<address>": uploads in the last hour) and one shared instance ("global": bytes
-// currently stored), so limits hold even with many uploads at once.
+// currently stored, wiped when over the limit), so limits hold even with many uploads at once.
 export class Quota extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -28,6 +28,37 @@ export class Quota extends DurableObject {
     this.sql.exec("INSERT INTO entries (until, bytes) VALUES (?, ?)", until, bytes);
     return { ok: true, count: row.n + 1, bytes: row.b + bytes };
   }
+
+  // Used by the "global" instance. Records an upload of `bytes`; if that would push the
+  // bucket past `maxBytes`, first deletes EVERY file in the bucket and starts counting
+  // from zero. Other uploads wait while the wipe runs. Returns { wiped, deleted }.
+  async reserveOrWipe(bytes, until, maxBytes) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      this.sql.exec("DELETE FROM entries WHERE until <= ?", Date.now());
+      const used = this.sql.exec("SELECT COALESCE(SUM(bytes), 0) AS b FROM entries").one().b;
+      let wiped = false;
+      let deleted = 0;
+      if (used + bytes > maxBytes) {
+        deleted = await wipeBucket(this.env);
+        this.sql.exec("DELETE FROM entries");
+        wiped = true;
+        console.log(`Storage limit reached (${used} bytes in use): deleted all ${deleted} files`);
+      }
+      this.sql.exec("INSERT INTO entries (until, bytes) VALUES (?, ?)", until, bytes);
+      return { wiped, deleted };
+    });
+  }
+}
+
+// Deletes every object in the bucket. Returns how many were deleted.
+async function wipeBucket(env) {
+  let deleted = 0;
+  for (;;) {
+    const page = await env.FILES.list({ limit: 1000 });
+    if (!page.objects.length) return deleted;
+    await env.FILES.delete(page.objects.map((o) => o.key));
+    deleted += page.objects.length;
+  }
 }
 
 const settings = (env) => ({
@@ -38,7 +69,7 @@ const settings = (env) => ({
 const limits = (env) => ({
   perHourCount: Number(env.UPLOADS_PER_HOUR) || 10,
   perHourBytes: (Number(env.MB_PER_HOUR) || 300) * 1024 * 1024,
-  totalBytes: (Number(env.TOTAL_STORAGE_MB) || 8192) * 1024 * 1024,
+  totalBytes: (Number(env.TOTAL_STORAGE_MB) || 9216) * 1024 * 1024,
 });
 
 const quota = (env, name) => env.QUOTA.get(env.QUOTA.idFromName(name));
@@ -106,8 +137,8 @@ async function handleUpload(request, env, cors) {
   if (!mine.ok) {
     return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${lim.perHourBytes / 1048576} MB per hour). Try again later.` }, cors);
   }
-  const all = await quota(env, "global").reserve(size, Date.now() + ttlMs, Infinity, lim.totalBytes);
-  if (!all.ok) return json(507, { error: "Quick Share is full right now. Try again in a little while." }, cors);
+  // Past the total storage limit, every stored file is deleted to make room.
+  await quota(env, "global").reserveOrWipe(size, Date.now() + ttlMs, lim.totalBytes);
 
   const id = newId();
   const name = cleanName(request.headers.get("X-Filename"));
