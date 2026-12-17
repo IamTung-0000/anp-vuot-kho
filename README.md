@@ -24,6 +24,12 @@ Browser ──► GitHub Pages (upload / download pages)
 - **Storage:** only one file is kept. Starting a new upload deletes every file already in the bucket, so storage stays at most about 8 GB.
 - Per-person counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
 
+## Live Free / Busy status
+Both pages show a banner that says **Free** or **Busy · someone is uploading / downloading**, updated every 5 seconds (only while the tab is open and visible).
+- The Worker records each upload and download in a Durable Object (`Status`) with a 60-second lease, renewed while the transfer runs. A closed tab or dropped connection stops counting within about a minute.
+- Each browser has a random id, so your own transfer doesn't show as Busy to you.
+- If the site is busy when someone picks a file, they're asked to confirm, since a new upload deletes the current file.
+
 ## Settings (`worker/wrangler.toml`)
 | Variable | Default | Meaning |
 |---|---|---|
@@ -63,6 +69,8 @@ Site address: `https://iamtung-0000.github.io/anp-vuot-kho/`.
 - `PUT /api/upload/part/:n`: piece *n* (from 1) as the body, `X-Upload-Token` header.
 - `POST /api/upload/complete` with `{ parts: [{ partNumber, etag }] }`: returns `{ id, name, size, expiresAt }`.
 - `POST /api/upload/abort`: cancels an unfinished upload.
+- `POST /api/upload/ping`: keeps an upload marked as busy (the page sends it every 20 s).
+- `GET /api/status?c=<browser id>`: `{ busy, uploading, downloading, since }`, leaving out that browser's own transfers.
 - `GET /api/files/:id`: file name, size and expiry.
 - `GET /f/:id`: downloads the file.
 - Share link: `download.html#<id>`.
