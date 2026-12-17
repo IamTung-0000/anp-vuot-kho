@@ -1,7 +1,7 @@
 // Quick Share API: a Cloudflare Worker that stores uploads in R2 and expires them.
 // Routes:
 //   GET  /api/config      -> { maxBytes, ttlMs }
-//   POST /api/upload      -> raw file body, name in X-Filename (URL-encoded) -> { id, name, size, expiresAt }
+//   POST /api/upload/...  -> upload in pieces (see "uploads" below)
 //   GET  /api/files/:id   -> { name, size, expiresAt }
 //   GET  /f/:id           -> the file, as a download
 import { DurableObject } from "cloudflare:workers";
@@ -63,12 +63,12 @@ async function wipeBucket(env) {
 
 const settings = (env) => ({
   ttlMs: (Number(env.TTL_MINUTES) || 120) * 60 * 1000,
-  maxBytes: (Number(env.MAX_MB) || 100) * 1024 * 1024,
+  maxBytes: (Number(env.MAX_MB) || 2048) * 1024 * 1024,
 });
 
 const limits = (env) => ({
   perHourCount: Number(env.UPLOADS_PER_HOUR) || 10,
-  perHourBytes: (Number(env.MB_PER_HOUR) || 300) * 1024 * 1024,
+  perHourBytes: (Number(env.MB_PER_HOUR) || 2048) * 1024 * 1024,
   totalBytes: (Number(env.TOTAL_STORAGE_MB) || 9216) * 1024 * 1024,
 });
 
@@ -80,8 +80,8 @@ function corsHeaders(request, env) {
   if (!origin || !allowed.includes(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Filename",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Upload-Token",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -125,29 +125,113 @@ async function getLive(env, id, ctx, headOnly = false) {
   return obj;
 }
 
-async function handleUpload(request, env, cors) {
+// ---------- uploads ----------
+// Cloudflare limits one request to 100 MB, so files are sent in pieces ("parts") using
+// R2 multipart uploads:
+//   POST /api/upload/start     { name, size }        -> { token, partSize, partCount }
+//   PUT  /api/upload/part/:n   piece n (1-based)     -> { partNumber, etag }
+//   POST /api/upload/complete  { parts: [...] }      -> { id, name, size, expiresAt }
+//   POST /api/upload/abort
+// The token (sent as X-Upload-Token) is signed by the Worker, so the file's size, and so
+// the quota it was charged, can't be changed after the start.
+
+const enc = new TextEncoder();
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64url = (str) => Uint8Array.from(atob(str.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+async function hmacKey(env) {
+  if (!env.SIGNING_KEY) throw new Error("SIGNING_KEY secret is not set");
+  return crypto.subtle.importKey("raw", enc.encode(env.SIGNING_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
+async function signToken(env, payload) {
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(env), enc.encode(body)));
+  return `${body}.${b64url(sig)}`;
+}
+
+async function readToken(env, token) {
+  const [body, sig] = String(token || "").split(".");
+  if (!body || !sig) return null;
+  try {
+    const ok = await crypto.subtle.verify("HMAC", await hmacKey(env), fromB64url(sig), enc.encode(body));
+    if (!ok) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromB64url(body)));
+    return Date.now() < payload.expiresAt ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+const partSizeOf = (env) => Math.max(5, Number(env.PART_MB) || 50) * 1024 * 1024;
+const mb = (bytes) => (bytes >= 1073741824 ? `${+(bytes / 1073741824).toFixed(1)} GB` : `${+(bytes / 1048576).toFixed(1)} MB`);
+
+async function startUpload(request, env, cors) {
   const { ttlMs, maxBytes } = settings(env);
-  const size = Number(request.headers.get("Content-Length"));
-  if (!size) return json(411, { error: "File is empty or its size is unknown" }, cors);
-  if (size > maxBytes) return json(413, { error: `File is larger than ${maxBytes / 1048576} MB` }, cors);
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {}
+  const size = Number(body.size);
+  if (!Number.isSafeInteger(size) || size <= 0) return json(400, { error: "File is empty or its size is unknown" }, cors);
+  if (size > maxBytes) return json(413, { error: `File is larger than ${mb(maxBytes)}` }, cors);
 
   const lim = limits(env);
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const mine = await quota(env, `ip:${ip}`).reserve(size, Date.now() + HOUR, lim.perHourCount, lim.perHourBytes);
   if (!mine.ok) {
-    return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${lim.perHourBytes / 1048576} MB per hour). Try again later.` }, cors);
+    return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${mb(lim.perHourBytes)} per hour). Try again later.` }, cors);
   }
   // Past the total storage limit, every stored file is deleted to make room.
   await quota(env, "global").reserveOrWipe(size, Date.now() + ttlMs, lim.totalBytes);
 
   const id = newId();
-  const name = cleanName(request.headers.get("X-Filename"));
+  const name = cleanName(body.name);
   const expiresAt = Date.now() + ttlMs;
-  await env.FILES.put(id, request.body, {
+  const partSize = partSizeOf(env);
+  const partCount = Math.ceil(size / partSize);
+  const mp = await env.FILES.createMultipartUpload(id, {
     httpMetadata: { contentType: "application/octet-stream" },
     customMetadata: { name, expiresAt: String(expiresAt) },
   });
-  return json(201, { id, name, size, expiresAt }, cors);
+  const token = await signToken(env, { id, uploadId: mp.uploadId, name, size, partSize, partCount, expiresAt });
+  return json(201, { token, partSize, partCount }, cors);
+}
+
+async function uploadPart(request, env, cors, n) {
+  const t = await readToken(env, request.headers.get("X-Upload-Token"));
+  if (!t) return json(403, { error: "Upload session is invalid or has expired" }, cors);
+  const partNumber = Number(n);
+  if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > t.partCount) return json(400, { error: "Bad part number" }, cors);
+  const expected = partNumber < t.partCount ? t.partSize : t.size - t.partSize * (t.partCount - 1);
+  if (Number(request.headers.get("Content-Length")) !== expected) return json(400, { error: "Part has the wrong size" }, cors);
+
+  const part = await env.FILES.resumeMultipartUpload(t.id, t.uploadId).uploadPart(partNumber, request.body);
+  return json(200, { partNumber: part.partNumber, etag: part.etag }, cors);
+}
+
+async function completeUpload(request, env, cors) {
+  const t = await readToken(env, request.headers.get("X-Upload-Token"));
+  if (!t) return json(403, { error: "Upload session is invalid or has expired" }, cors);
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {}
+  const parts = Array.isArray(body.parts) ? body.parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) })) : [];
+  if (parts.length !== t.partCount) return json(400, { error: "Some parts are missing" }, cors);
+
+  const obj = await env.FILES.resumeMultipartUpload(t.id, t.uploadId).complete(parts);
+  if (obj.size !== t.size) {
+    await env.FILES.delete(t.id);
+    return json(400, { error: "Uploaded file has the wrong size" }, cors);
+  }
+  return json(201, { id: t.id, name: t.name, size: t.size, expiresAt: t.expiresAt }, cors);
+}
+
+async function abortUpload(request, env, cors) {
+  const t = await readToken(env, request.headers.get("X-Upload-Token"));
+  if (t) await env.FILES.resumeMultipartUpload(t.id, t.uploadId).abort().catch(() => {});
+  return json(200, { ok: true }, cors);
 }
 
 async function cleanupExpired(env) {
@@ -170,9 +254,14 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     try {
-      if (request.method === "POST" && pathname === "/api/upload") {
+      if (parts[0] === "api" && parts[1] === "upload") {
         if (!cors["Access-Control-Allow-Origin"]) return json(403, { error: "Uploads are only allowed from the Quick Share site" }, cors);
-        return await handleUpload(request, env, cors);
+        const step = parts.slice(2).join("/");
+        if (request.method === "POST" && step === "start") return await startUpload(request, env, cors);
+        if (request.method === "PUT" && parts[2] === "part" && parts.length === 4) return await uploadPart(request, env, cors, parts[3]);
+        if (request.method === "POST" && step === "complete") return await completeUpload(request, env, cors);
+        if (request.method === "POST" && step === "abort") return await abortUpload(request, env, cors);
+        return json(404, { error: "Not found" }, cors);
       }
       if (request.method !== "GET" && request.method !== "HEAD") return json(405, { error: "Method not allowed" }, cors);
 

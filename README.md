@@ -19,7 +19,8 @@ Browser ──► GitHub Pages (upload / download pages)
 - As a backstop, an R2 lifecycle rule deletes anything older than 1 day.
 
 ## Upload limits
-- **Per person:** each internet (IP) address can upload at most 10 files or 300 MB per hour.
+- **Largest file:** 2 GB. Files are sent in 50 MB pieces, because Cloudflare accepts at most 100 MB per request.
+- **Per person:** each internet (IP) address can upload at most 10 files or 2 GB per hour.
 - **In total:** 9 GB. If an upload would push storage past 9 GB, **every file in the bucket is deleted** first (all existing links stop working), then the new file is stored. This keeps R2 inside its 10 GB free tier.
 - Counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
 
@@ -27,15 +28,16 @@ Browser ──► GitHub Pages (upload / download pages)
 | Variable | Default | Meaning |
 |---|---|---|
 | `TTL_MINUTES` | `120` | How long a link works |
-| `MAX_MB` | `100` | Largest file allowed (Workers free plan caps uploads at 100 MB) |
+| `MAX_MB` | `2048` | Largest file allowed |
+| `PART_MB` | `50` | Size of each upload piece (5 to 95) |
 | `UPLOADS_PER_HOUR` | `10` | Files one IP address may upload per hour |
-| `MB_PER_HOUR` | `300` | Megabytes one IP address may upload per hour |
+| `MB_PER_HOUR` | `2048` | Megabytes one IP address may upload per hour |
 | `TOTAL_STORAGE_MB` | `9216` | Storage limit; going past it deletes all files |
 | `ALLOWED_ORIGINS` | GitHub Pages + localhost | Sites allowed to upload |
 
 ## Run locally (needs Node 22+)
 ```bash
-cd worker && npm install && npx wrangler dev        # API on http://localhost:8787, R2 simulated
+cd worker && npm install && npx wrangler dev --var SIGNING_KEY:dev   # API on http://localhost:8787, R2 simulated
 python3 -m http.server 8000 -d public               # pages on http://localhost:8000
 ```
 
@@ -46,6 +48,8 @@ cd worker
 npx wrangler login
 npx wrangler r2 bucket create quick-share-files
 npx wrangler r2 bucket lifecycle add quick-share-files expire-1d --expire-days 1 --force
+npx wrangler r2 bucket lifecycle add quick-share-files abort-uploads-1d --abort-multipart-days 1 --force
+openssl rand -base64 48 | npx wrangler secret put SIGNING_KEY
 npx wrangler deploy
 ```
 Changes in `worker/` need `npx wrangler deploy` again; pushing to GitHub only updates the pages.
@@ -53,10 +57,13 @@ Put the Worker address it prints into `public/config.js`.
 
 ### Pages
 Pushing to `main` deploys `public/` to GitHub Pages automatically (`.github/workflows/pages.yml`).
-Site address: `https://iamtung-0000.github.io/quick-share/`.
+Site address: `https://iamtung-0000.github.io/anp-vuot-kho/`.
 
 ## API
-- `POST /api/upload`: raw file as the body, name in the `X-Filename` header (URL-encoded). Returns `{ id, name, size, expiresAt }`.
+- `POST /api/upload/start` with `{ name, size }`: returns `{ token, partSize, partCount }`.
+- `PUT /api/upload/part/:n`: piece *n* (from 1) as the body, `X-Upload-Token` header.
+- `POST /api/upload/complete` with `{ parts: [{ partNumber, etag }] }`: returns `{ id, name, size, expiresAt }`.
+- `POST /api/upload/abort`: cancels an unfinished upload.
 - `GET /api/files/:id`: file name, size and expiry.
 - `GET /f/:id`: downloads the file.
 - Share link: `download.html#<id>`.

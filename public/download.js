@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const API = window.QUICK_SHARE_API;
 const id = location.hash.slice(1);
-const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${+(b / 1048576).toFixed(1)} MB`;
+const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : b < 1073741824 ? `${+(b / 1048576).toFixed(1)} MB` : `${+(b / 1073741824).toFixed(1)} GB`;
 
 function showGone() { $("info").hidden = true; $("gone").hidden = false; }
 

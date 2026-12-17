@@ -1,8 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const API = window.QUICK_SHARE_API;
-let maxBytes = 100 * 1024 * 1024;
+let maxBytes = 2 * 1024 * 1024 * 1024;
 
-const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${+(b / 1048576).toFixed(1)} MB`;
+const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : b < 1073741824 ? `${+(b / 1048576).toFixed(1)} MB` : `${+(b / 1073741824).toFixed(1)} GB`;
 const fmtDuration = (ms) => { const m = Math.round(ms / 60000); return m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} minutes`; };
 
 fetch(`${API}/api/config`).then((r) => r.json()).then((c) => {
@@ -16,7 +16,26 @@ function setStatus(text, isError = false) {
   $("status").className = "small" + (isError ? " error" : "");
 }
 
-function upload(file) {
+// Sends one piece with XMLHttpRequest so we get progress events. Resolves with the parsed JSON.
+function send(method, url, body, token, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    if (token) xhr.setRequestHeader("X-Upload-Token", token);
+    if (typeof body === "string") xhr.setRequestHeader("Content-Type", "application/json");
+    if (onProgress) xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded);
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(Object.assign(new Error(data.error || "Upload failed."), { status: xhr.status }));
+    };
+    xhr.onerror = () => reject(new Error("Network error — upload failed."));
+    xhr.send(body);
+  });
+}
+
+async function upload(file) {
   if (!file) return;
   if (file.size === 0) return setStatus("That file is empty.", true);
   if (file.size > maxBytes) return setStatus(`That file is too big (max ${fmtSize(maxBytes)}).`, true);
@@ -26,30 +45,53 @@ function upload(file) {
   $("bar").style.width = "0";
   setStatus(`Uploading ${file.name}…`);
 
-  const xhr = new XMLHttpRequest();
-  xhr.open("POST", `${API}/api/upload`);
-  xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
-  xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("bar").style.width = `${(e.loaded / e.total) * 100}%`; };
-  xhr.onload = () => {
+  let token;
+  try {
+    const start = await send("POST", `${API}/api/upload/start`, JSON.stringify({ name: file.name, size: file.size }));
+    token = start.token;
+
+    // Upload up to 3 pieces at a time; retry each piece up to 3 times.
+    const loaded = new Array(start.partCount).fill(0);
+    const showProgress = () => {
+      const done = loaded.reduce((a, b) => a + b, 0);
+      $("bar").style.width = `${(done / file.size) * 100}%`;
+      setStatus(`Uploading ${file.name}… ${Math.floor((done / file.size) * 100)}% of ${fmtSize(file.size)}`);
+    };
+    const results = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < start.partCount) {
+        const i = next++;
+        const piece = file.slice(i * start.partSize, Math.min((i + 1) * start.partSize, file.size));
+        for (let attempt = 1; ; attempt++) {
+          try {
+            results[i] = await send("PUT", `${API}/api/upload/part/${i + 1}`, piece, token, (n) => { loaded[i] = n; showProgress(); });
+            loaded[i] = piece.size;
+            showProgress();
+            break;
+          } catch (err) {
+            loaded[i] = 0;
+            if (attempt >= 3 || (err.status && err.status < 500)) throw err;
+            await new Promise((r) => setTimeout(r, 1000 * attempt));
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, start.partCount) }, worker));
+
+    const data = await send("POST", `${API}/api/upload/complete`, JSON.stringify({ parts: results }), token);
     $("progress").hidden = true;
-    let data = {};
-    try { data = JSON.parse(xhr.responseText); } catch {}
-    if (xhr.status !== 201) {
-      $("drop").classList.remove("disabled");
-      return setStatus(data.error || "Upload failed.", true);
-    }
     setStatus(`Uploaded ${data.name} (${fmtSize(data.size)}).`);
     $("drop").hidden = true;
     $("result").hidden = false;
     $("link").value = new URL(`download.html#${data.id}`, location.href).href;
     $("expires").textContent = `Expires at ${new Date(data.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
-  };
-  xhr.onerror = () => {
+  } catch (err) {
+    if (token) send("POST", `${API}/api/upload/abort`, "{}", token).catch(() => {});
     $("progress").hidden = true;
     $("drop").classList.remove("disabled");
-    setStatus("Network error — upload failed.", true);
-  };
-  xhr.send(file);
+    setStatus(err.message || "Upload failed.", true);
+  }
 }
 
 $("file").addEventListener("change", (e) => upload(e.target.files[0]));
