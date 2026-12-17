@@ -98,7 +98,8 @@ async function upload(file) {
     setStatus(`Uploaded ${data.name} (${fmtSize(data.size)}).`);
     $("drop").hidden = true;
     $("result").hidden = false;
-    $("link").value = new URL(`download.html#${data.id}`, location.href).href;
+    const info = new URLSearchParams({ id: data.id, n: data.name, s: data.size, e: data.expiresAt });
+    $("link").value = new URL(`download.html#${info}`, location.href).href;
     $("expires").textContent = `Expires at ${new Date(data.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
   } catch (err) {
     clearInterval(ping);

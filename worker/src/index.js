@@ -219,7 +219,8 @@ async function startUpload(request, env, cors) {
   const partSize = partSizeOf(env);
   const partCount = Math.ceil(size / partSize);
   const mp = await env.FILES.createMultipartUpload(id, {
-    httpMetadata: { contentType: "application/octet-stream" },
+    // contentDisposition makes the public r2.dev address save the file under its real name.
+    httpMetadata: { contentType: "application/octet-stream", contentDisposition: contentDisposition(name) },
     customMetadata: { name, expiresAt: String(expiresAt) },
   });
   await status(env).begin(`u:${id}`, "upload", cleanClient(body.client));

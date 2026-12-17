@@ -42,8 +42,8 @@
       else throw new Error();
     } catch {
       if (el) {
-        el.className = "busy off";
-        el.textContent = window.UNREACHABLE_MESSAGE;
+        el.className = window.STATUS_UNAVAILABLE_TEXT ? "busy" : "busy off";
+        el.textContent = window.STATUS_UNAVAILABLE_TEXT || window.UNREACHABLE_MESSAGE;
       }
     }
   }

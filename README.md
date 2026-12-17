@@ -24,6 +24,22 @@ Browser ──► GitHub Pages (upload / download pages)
 - **Storage:** only one file is kept. Starting a new upload deletes every file already in the bucket, so storage stays at most about 8 GB.
 - Per-person counts are kept in a Durable Object (`Quota`), so they hold even under many simultaneous uploads.
 
+## Downloads on networks that block workers.dev
+Some company networks (for example Cato) block `*.workers.dev`. The bucket is also readable at its public r2.dev address, and the download page falls back to it when the Worker can't be reached:
+- Share links carry the file's name, size and expiry: `download.html#id=…&n=…&s=…&e=…`.
+- r2.dev serves the file under its real name, because the Worker stores a `Content-Disposition` on each upload.
+- The bucket's CORS rules (`worker/r2-cors.json`) let the pages check the file on r2.dev.
+- Trade-offs: anyone with a file's exact link can fetch it from r2.dev; an expired file can still download until the next cleanup (at most 10 minutes); those downloads don't show as Busy; r2.dev is rate-limited by Cloudflare.
+- **Uploads still need the Worker**, so they don't work on such networks.
+
+Setup (once):
+```bash
+cd worker
+npx wrangler r2 bucket cors set quick-share-files --file r2-cors.json --force
+npx wrangler r2 bucket dev-url enable quick-share-files --force
+```
+Put the r2.dev address it prints into `public/config.js` (`R2_PUBLIC`) and the pages' `connect-src`.
+
 ## Live Free / Busy status
 Both pages show a banner that says **Free** or **Busy · someone is uploading / downloading**, updated every 5 seconds (only while the tab is open and visible).
 - The Worker records each upload and download in a Durable Object (`Status`) with a 60-second lease, renewed while the transfer runs. A closed tab or dropped connection stops counting within about a minute.
