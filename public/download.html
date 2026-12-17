@@ -1,33 +1,33 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Download file · AnP vượt khó</title>
+  <title>Tải tệp · AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev https://pub-4eec1b281b0e40679be04b8674135740.r2.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <main class="card">
     <h1>AnP vượt khó</h1>
-    <div id="busy" class="busy" role="status" aria-live="polite">Checking whether anyone is using it…</div>
+    <div id="busy" class="busy" role="status" aria-live="polite">Đang kiểm tra xem có ai đang dùng không…</div>
     <div id="info" hidden>
-      <p class="muted small">Someone shared a file with you:</p>
+      <p class="muted small">Có người đã gửi cho bạn một tệp:</p>
       <p class="filename" id="name"></p>
       <p class="muted small" id="size"></p>
-      <a id="download" class="button">Download</a>
-      <p class="small muted" id="expiry">Link expires in <strong id="countdown"></strong></p>
+      <a id="download" class="button">Tải xuống</a>
+      <p class="small muted" id="expiry">Link hết hạn sau <strong id="countdown"></strong></p>
     </div>
     <div id="unreachable" hidden>
       <p class="error" id="unreachable-text"></p>
     </div>
     <div id="gone" hidden>
-      <p>This link has expired or doesn't exist.</p>
-      <a href="./" class="button secondary">Share your own file</a>
+      <p>Link này đã hết hạn hoặc không tồn tại.</p>
+      <a href="./" class="button secondary">Gửi tệp của bạn</a>
     </div>
   </main>
-  <script src="config.js?v=9"></script>
-  <script src="status.js?v=9"></script>
-  <script src="download.js?v=9"></script>
+  <script src="config.js?v=10"></script>
+  <script src="status.js?v=10"></script>
+  <script src="download.js?v=10"></script>
 </body>
 </html>

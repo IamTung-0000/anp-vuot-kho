@@ -1,45 +1,45 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AnP vượt khó</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://quick-share-api.quick-share-api.workers.dev https://pub-4eec1b281b0e40679be04b8674135740.r2.dev http://localhost:8787; img-src 'self' data:" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <main class="card">
     <h1>AnP vượt khó</h1>
-    <div id="busy" class="busy" role="status" aria-live="polite">Checking whether anyone is using it…</div>
-    <p class="muted">Upload a file and send the link. It stops working after <strong id="ttl">8 hours</strong>.</p>
+    <div id="busy" class="busy" role="status" aria-live="polite">Đang kiểm tra xem có ai đang dùng không…</div>
+    <p class="muted">Tải tệp lên rồi gửi link cho người khác. Link sẽ hết hạn sau <strong id="ttl">8 giờ</strong>.</p>
 
     <label id="drop" class="drop" for="file">
       <input id="file" type="file" hidden />
-      <span class="drop-title">Drop a file here or click to choose</span>
-      <span class="muted small" id="limit">Max 8 GB</span>
+      <span class="drop-title">Kéo thả tệp vào đây hoặc bấm để chọn</span>
+      <span class="muted small" id="limit">Tối đa 8 GB</span>
     </label>
 
     <p class="small muted notice">
-      Only the newest file is kept: each new upload <strong>deletes all older files</strong>.
-      Uploading is <strong>locked</strong> while anyone else is uploading or downloading.
-      Each person can upload 10 times and download 10 times an hour.
+      Chỉ giữ tệp mới nhất: mỗi lần tải lên sẽ <strong>xóa toàn bộ tệp cũ</strong>.
+      Việc tải lên bị <strong>khóa</strong> khi có người khác đang tải lên hoặc tải xuống.
+      Mỗi người được tải lên 10 lần và tải xuống 10 lần mỗi giờ.
     </p>
 
     <div id="progress" class="progress" hidden><div id="bar"></div></div>
     <p id="status" class="small" role="status"></p>
 
     <div id="result" hidden>
-      <p class="small muted">Share this link:</p>
+      <p class="small muted">Gửi link này:</p>
       <div class="row">
         <input id="link" readonly />
-        <button id="copy" type="button">Copy</button>
+        <button id="copy" type="button">Sao chép</button>
       </div>
       <p class="small muted" id="expires"></p>
-      <button id="again" type="button" class="secondary">Upload another file</button>
+      <button id="again" type="button" class="secondary">Tải lên tệp khác</button>
     </div>
   </main>
-  <script src="config.js?v=9"></script>
-  <script src="status.js?v=9"></script>
-  <script src="upload.js?v=9"></script>
+  <script src="config.js?v=10"></script>
+  <script src="status.js?v=10"></script>
+  <script src="upload.js?v=10"></script>
 </body>
 </html>

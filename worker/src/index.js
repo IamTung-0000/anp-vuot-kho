@@ -133,7 +133,7 @@ function page(status, message) {
   return new Response(
     `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AnP vượt khó</title>` +
       `<body style="font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0">` +
-      `<p style="max-width:28rem;padding:1.5rem;background:#1e293b;border-radius:12px">${esc}<br><br><a style="color:#38bdf8" href="javascript:history.back()">Go back</a></p>`,
+      `<p style="max-width:28rem;padding:1.5rem;background:#1e293b;border-radius:12px">${esc}<br><br><a style="color:#38bdf8" href="javascript:history.back()">Quay lại</a></p>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } },
   );
 }
@@ -224,14 +224,14 @@ async function startUpload(request, env, cors) {
     body = await request.json();
   } catch {}
   const size = Number(body.size);
-  if (!Number.isSafeInteger(size) || size <= 0) return json(400, { error: "File is empty or its size is unknown" }, cors);
-  if (size > maxBytes) return json(413, { error: `File is larger than ${mb(maxBytes)}` }, cors);
+  if (!Number.isSafeInteger(size) || size <= 0) return json(400, { error: "Tệp trống hoặc không rõ kích thước" }, cors);
+  if (size > maxBytes) return json(413, { error: `Tệp lớn hơn ${mb(maxBytes)}` }, cors);
 
   // Lock: only one transfer at a time. Refuse while anyone else is uploading or downloading.
   const id = newId();
   const client = cleanClient(body.client);
   if (!(await status(env).tryBeginUpload(`u:${id}`, client))) {
-    return json(423, { error: "Busy: someone else is uploading or downloading right now. Uploads are locked until they finish." }, cors);
+    return json(423, { error: "Đang bận: có người khác đang tải lên hoặc tải xuống. Việc tải lên bị khóa đến khi họ xong." }, cors);
   }
   try {
     const lim = limits(env);
@@ -239,7 +239,7 @@ async function startUpload(request, env, cors) {
     const mine = await quota(env, `ip:${ip}`).reserve(size, Date.now() + HOUR, lim.perHourCount, lim.perHourBytes);
     if (!mine.ok) {
       await status(env).end(`u:${id}`);
-      return json(429, { error: `Upload limit reached (${lim.perHourCount} files or ${mb(lim.perHourBytes)} per hour). Try again later.` }, cors);
+      return json(429, { error: `Đã đạt giới hạn tải lên (${lim.perHourCount} tệp hoặc ${mb(lim.perHourBytes)} mỗi giờ). Hãy thử lại sau.` }, cors);
     }
     // Only the newest file is kept: every new upload deletes all files already in the bucket.
     const deleted = await wipeBucket(env);
@@ -264,11 +264,11 @@ async function startUpload(request, env, cors) {
 
 async function uploadPart(request, env, cors, n) {
   const t = await readToken(env, request.headers.get("X-Upload-Token"));
-  if (!t) return json(403, { error: "Upload session is invalid or has expired" }, cors);
+  if (!t) return json(403, { error: "Phiên tải lên không hợp lệ hoặc đã hết hạn" }, cors);
   const partNumber = Number(n);
-  if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > t.partCount) return json(400, { error: "Bad part number" }, cors);
+  if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > t.partCount) return json(400, { error: "Số thứ tự phần không hợp lệ" }, cors);
   const expected = partNumber < t.partCount ? t.partSize : t.size - t.partSize * (t.partCount - 1);
-  if (Number(request.headers.get("Content-Length")) !== expected) return json(400, { error: "Part has the wrong size" }, cors);
+  if (Number(request.headers.get("Content-Length")) !== expected) return json(400, { error: "Phần tải lên sai kích thước" }, cors);
 
   await status(env).touch(`u:${t.id}`);
   const part = await env.FILES.resumeMultipartUpload(t.id, t.uploadId).uploadPart(partNumber, request.body);
@@ -278,19 +278,19 @@ async function uploadPart(request, env, cors, n) {
 
 async function completeUpload(request, env, cors) {
   const t = await readToken(env, request.headers.get("X-Upload-Token"));
-  if (!t) return json(403, { error: "Upload session is invalid or has expired" }, cors);
+  if (!t) return json(403, { error: "Phiên tải lên không hợp lệ hoặc đã hết hạn" }, cors);
   let body = {};
   try {
     body = await request.json();
   } catch {}
   const parts = Array.isArray(body.parts) ? body.parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) })) : [];
-  if (parts.length !== t.partCount) return json(400, { error: "Some parts are missing" }, cors);
+  if (parts.length !== t.partCount) return json(400, { error: "Thiếu một số phần của tệp" }, cors);
 
   const obj = await env.FILES.resumeMultipartUpload(t.id, t.uploadId).complete(parts);
   await status(env).end(`u:${t.id}`);
   if (obj.size !== t.size) {
     await env.FILES.delete(t.id);
-    return json(400, { error: "Uploaded file has the wrong size" }, cors);
+    return json(400, { error: "Tệp tải lên sai kích thước" }, cors);
   }
   return json(201, { id: t.id, name: t.name, size: t.size, expiresAt: t.expiresAt }, cors);
 }
@@ -307,7 +307,7 @@ async function abortUpload(request, env, cors) {
 // Keeps an upload marked as busy while the browser is still sending (pieces can take a while).
 async function pingUpload(request, env, cors) {
   const t = await readToken(env, request.headers.get("X-Upload-Token"));
-  if (!t) return json(403, { error: "Upload session is invalid or has expired" }, cors);
+  if (!t) return json(403, { error: "Phiên tải lên không hợp lệ hoặc đã hết hạn" }, cors);
   await status(env).touch(`u:${t.id}`);
   return json(200, { ok: true }, cors);
 }
@@ -357,16 +357,16 @@ export default {
 
     try {
       if (parts[0] === "api" && parts[1] === "upload") {
-        if (!cors["Access-Control-Allow-Origin"]) return json(403, { error: "Uploads are only allowed from the AnP vượt khó site" }, cors);
+        if (!cors["Access-Control-Allow-Origin"]) return json(403, { error: "Chỉ được tải lên từ trang AnP vượt khó" }, cors);
         const step = parts.slice(2).join("/");
         if (request.method === "POST" && step === "start") return await startUpload(request, env, cors);
         if (request.method === "PUT" && parts[2] === "part" && parts.length === 4) return await uploadPart(request, env, cors, parts[3]);
         if (request.method === "POST" && step === "complete") return await completeUpload(request, env, cors);
         if (request.method === "POST" && step === "abort") return await abortUpload(request, env, cors);
         if (request.method === "POST" && step === "ping") return await pingUpload(request, env, cors);
-        return json(404, { error: "Not found" }, cors);
+        return json(404, { error: "Không tìm thấy" }, cors);
       }
-      if (request.method !== "GET" && request.method !== "HEAD") return json(405, { error: "Method not allowed" }, cors);
+      if (request.method !== "GET" && request.method !== "HEAD") return json(405, { error: "Phương thức không được hỗ trợ" }, cors);
 
       if (pathname === "/api/config") return json(200, settings(env), cors);
       if (pathname === "/api/status") {
@@ -376,18 +376,18 @@ export default {
 
       if (parts.length === 3 && parts[0] === "api" && parts[1] === "files") {
         const obj = await getLive(env, parts[2], ctx, true);
-        if (!obj) return json(404, { error: "This link has expired or does not exist" }, cors);
+        if (!obj) return json(404, { error: "Link này đã hết hạn hoặc không tồn tại" }, cors);
         return json(200, { name: obj.customMetadata.name, size: obj.size, expiresAt: Number(obj.customMetadata.expiresAt) }, cors);
       }
 
       if (parts.length === 2 && parts[0] === "f") {
         const obj = await getLive(env, parts[1], ctx, request.method === "HEAD");
-        if (!obj) return page(404, "This link has expired or does not exist.");
+        if (!obj) return page(404, "Link này đã hết hạn hoặc không tồn tại.");
         if (request.method === "GET") {
           const lim = limits(env);
           const ip = request.headers.get("CF-Connecting-IP") || "unknown";
           const mine = await quota(env, `dl:${ip}`).reserve(0, Date.now() + HOUR, lim.downloadsPerHour, Infinity);
-          if (!mine.ok) return page(429, `Download limit reached (${lim.downloadsPerHour} downloads per hour). Try again later.`);
+          if (!mine.ok) return page(429, `Đã đạt giới hạn tải xuống (${lim.downloadsPerHour} lần mỗi giờ). Hãy thử lại sau.`);
         }
         const client = cleanClient(new URL(request.url).searchParams.get("c"));
         const body = request.method === "HEAD" ? null : await streamDownload(env, ctx, obj, client);
@@ -403,10 +403,10 @@ export default {
         });
       }
 
-      return json(404, { error: "Not found" }, cors);
+      return json(404, { error: "Không tìm thấy" }, cors);
     } catch (err) {
       console.error(err);
-      return json(500, { error: "Server error" }, cors);
+      return json(500, { error: "Lỗi máy chủ" }, cors);
     }
   },
 

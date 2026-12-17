@@ -13,7 +13,7 @@
   const el = document.getElementById("busy");
   const ago = (t) => {
     const m = Math.floor((Date.now() - t) / 60000);
-    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+    return m < 1 ? "vừa mới bắt đầu" : m < 60 ? `bắt đầu ${m} phút trước` : `bắt đầu ${Math.floor(m / 60)} giờ ${m % 60} phút trước`;
   };
 
   function render(s) {
@@ -22,17 +22,17 @@
     if (!el) return;
     if (!s.busy) {
       el.className = "busy free";
-      el.innerHTML = "<strong>Free</strong> · Nobody else is using it right now.";
+      el.innerHTML = "<strong>Rảnh</strong> · Hiện không có ai khác đang dùng.";
       return;
     }
     const what = [];
-    if (s.uploading) what.push(s.uploading > 1 ? `${s.uploading} people are uploading` : "someone is uploading");
-    if (s.downloading) what.push(s.downloading > 1 ? `${s.downloading} people are downloading` : "someone is downloading");
+    if (s.uploading) what.push(s.uploading > 1 ? `${s.uploading} người đang tải lên` : "có người đang tải lên");
+    if (s.downloading) what.push(s.downloading > 1 ? `${s.downloading} người đang tải xuống` : "có người đang tải xuống");
     el.className = "busy on";
     el.textContent = "";
     const b = document.createElement("strong");
-    b.textContent = "Busy";
-    el.append(b, ` · ${what.join(" and ")} (started ${ago(s.since)}). Please wait until they finish.`);
+    b.textContent = "Đang bận";
+    el.append(b, ` · ${what.join(" và ")} (${ago(s.since)}). Vui lòng đợi đến khi họ xong.`);
   }
 
   async function poll() {

@@ -17,7 +17,7 @@ function showUnreachable() {
 }
 
 function show(f, href) {
-  $("name").textContent = f.name || "file";
+  $("name").textContent = f.name || "tệp";
   $("size").textContent = f.size ? fmtSize(f.size) : "";
   $("download").href = href;
   $("info").hidden = false;
@@ -26,7 +26,7 @@ function show(f, href) {
     const left = f.expiresAt - Date.now();
     if (left <= 0) return showGone();
     const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000), s = Math.floor((left % 60000) / 1000);
-    $("countdown").textContent = h ? `${h}h ${m}m` : `${m}m ${String(s).padStart(2, "0")}s`;
+    $("countdown").textContent = h ? `${h} giờ ${m} phút` : `${m} phút ${String(s).padStart(2, "0")} giây`;
     setTimeout(tick, 1000);
   };
   tick();
@@ -52,7 +52,7 @@ async function viaPublicBucket() {
   }
   if (r.status === 404) return showGone();
   if (!r.ok) return showUnreachable();
-  window.STATUS_UNAVAILABLE_TEXT = "Live Free / Busy status isn't available on this network, but you can still download.";
+  window.STATUS_UNAVAILABLE_TEXT = "Không xem được trạng thái Rảnh / Bận trên mạng này, nhưng bạn vẫn tải xuống được.";
   $("busy").className = "busy";
   $("busy").textContent = window.STATUS_UNAVAILABLE_TEXT;
   show(

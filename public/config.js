@@ -8,6 +8,6 @@ window.R2_PUBLIC = "https://pub-4eec1b281b0e40679be04b8674135740.r2.dev";
 
 // Shown when the browser can't reach the API at all (for example a company network or VPN blocks it).
 window.UNREACHABLE_MESSAGE =
-  `Can't reach the file server (${new URL(window.QUICK_SHARE_API).host}). ` +
-  "Your network may be blocking it: this often happens on company networks, VPNs or security software. " +
-  "Try another network, or ask your IT team to allow that address.";
+  `Không kết nối được tới máy chủ tệp (${new URL(window.QUICK_SHARE_API).host}). ` +
+  "Mạng của bạn có thể đang chặn địa chỉ này: thường gặp ở mạng công ty, VPN hoặc phần mềm bảo mật. " +
+  "Hãy thử mạng khác, hoặc nhờ bộ phận IT cho phép địa chỉ đó.";
